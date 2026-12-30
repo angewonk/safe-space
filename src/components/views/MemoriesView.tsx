@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, Plus, Trash2, Upload, Link as LinkIcon } from 'lucide-react';
+import { Camera, Plus, Trash2, Upload, Link as LinkIcon, Pencil } from 'lucide-react';
 import { ModalSheet } from '../ModalSheet';
 import {
   MEMORY_PRESETS,
@@ -18,11 +18,25 @@ interface MemoriesViewProps {
     imageUrl: string;
     imageSource: MemoryImageSource;
   }) => Promise<void>;
+  onUpdateMemory: (input: {
+    id: string;
+    title: string;
+    caption: string;
+    date: string;
+    imageUrl: string;
+    imageSource: MemoryImageSource;
+  }) => Promise<void>;
   onDeleteMemory: (memoryId: string) => Promise<void>;
 }
 
-export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: MemoriesViewProps) {
+export function MemoriesView({
+  memories,
+  onAddMemory,
+  onUpdateMemory,
+  onDeleteMemory,
+}: MemoriesViewProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingMemory, setEditingMemory] = useState<MemoryItem | null>(null);
   const [activeMemory, setActiveMemory] = useState<MemoryItem | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -40,11 +54,39 @@ export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: Memories
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const openNew = () => {
+    setEditingMemory(null);
     setTitle('');
     setCaption('');
     setDate(getTodayKey());
     setMode('upload');
     setImageUrl('');
+    setPresetId('cafe_preset');
+    setUploadError(null);
+    setSheetOpen(true);
+  };
+
+  const openEdit = (mem: MemoryItem) => {
+    setActiveMemory(null);
+    setConfirmDeleteId(null);
+    setEditingMemory(mem);
+    setTitle(mem.title);
+    setCaption(mem.caption);
+    setDate(mem.date || getTodayKey());
+    if (
+      mem.imageSource === 'cafe_preset' ||
+      mem.imageSource === 'picnic_preset' ||
+      mem.imageSource === 'morning_preset'
+    ) {
+      setMode('preset');
+      setPresetId(mem.imageSource);
+      setImageUrl('');
+    } else if (mem.imageSource === 'url') {
+      setMode('url');
+      setImageUrl(mem.imageUrl);
+    } else {
+      setMode('upload');
+      setImageUrl(mem.imageUrl);
+    }
     setUploadError(null);
     setSheetOpen(true);
   };
@@ -61,6 +103,7 @@ export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: Memories
       setUploadError(err instanceof Error ? err.message : 'Could not process that photo.');
     } finally {
       setProcessing(false);
+      if (fileRef.current) fileRef.current.value = '';
     }
   };
 
@@ -71,13 +114,25 @@ export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: Memories
     try {
       const source: MemoryImageSource = mode === 'preset' ? presetId : mode;
       const finalUrl = mode === 'preset' ? '' : imageUrl.trim();
-      await onAddMemory({
-        title,
-        caption,
-        date,
-        imageUrl: finalUrl,
-        imageSource: source,
-      });
+      if (editingMemory) {
+        await onUpdateMemory({
+          id: editingMemory.id,
+          title,
+          caption,
+          date,
+          imageUrl: finalUrl,
+          imageSource: source,
+        });
+      } else {
+        await onAddMemory({
+          title,
+          caption,
+          date,
+          imageUrl: finalUrl,
+          imageSource: source,
+        });
+      }
+      setEditingMemory(null);
       setSheetOpen(false);
     } finally {
       setSaving(false);
@@ -171,11 +226,14 @@ export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: Memories
         </div>
       )}
 
-      {/* Add Memory Sheet */}
+      {/* Add / Edit Memory Sheet */}
       <ModalSheet
         open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title="Add a memory"
+        onClose={() => {
+          setSheetOpen(false);
+          setEditingMemory(null);
+        }}
+        title={editingMemory ? 'Edit memory' : 'Add a memory'}
         subtitle="Photos are compressed neatly for fast sync on mobile and desktop"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -331,7 +389,10 @@ export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: Memories
           <div className="flex justify-end gap-2 pt-3 border-t border-[#EFE6DF] dark:border-[#332930]">
             <button
               type="button"
-              onClick={() => setSheetOpen(false)}
+              onClick={() => {
+                setSheetOpen(false);
+                setEditingMemory(null);
+              }}
               className="min-h-[44px] px-5 rounded-full text-sm font-medium text-[#6C5B60] dark:text-[#C5B3B8]"
             >
               Cancel
@@ -341,7 +402,7 @@ export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: Memories
               disabled={saving || processing || !title.trim()}
               className="min-h-[44px] px-6 rounded-full bg-[#B5546A] hover:bg-[#9D4559] disabled:opacity-50 text-white text-sm font-medium"
             >
-              {saving ? 'Saving…' : 'Save memory'}
+              {saving ? 'Saving…' : editingMemory ? 'Save changes' : 'Save memory'}
             </button>
           </div>
         </form>
@@ -376,9 +437,18 @@ export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: Memories
                 {activeMemory.caption}
               </p>
             )}
-            <div className="pt-3 border-t border-[#EFE6DF] dark:border-[#332930] flex justify-end">
+            <div className="pt-3 border-t border-[#EFE6DF] dark:border-[#332930] flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => openEdit(activeMemory)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 px-4 rounded-full text-xs font-medium bg-[#F4EEE8] hover:bg-[#ECE2D9] dark:bg-[#2E252B] dark:hover:bg-[#3A2F36] text-[#2B2124] dark:text-[#F4EBE6]"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Edit memory
+              </button>
+
               {confirmDeleteId === activeMemory.id ? (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 ml-auto">
                   <button
                     type="button"
                     onClick={async () => {
@@ -402,7 +472,7 @@ export function MemoriesView({ memories, onAddMemory, onDeleteMemory }: Memories
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteId(activeMemory.id)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 px-4 rounded-full text-xs font-medium text-[#A33648] dark:text-[#F3A5B2] hover:bg-[#FFF0F2] dark:hover:bg-[#3A2228]"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 px-4 rounded-full text-xs font-medium text-[#A33648] dark:text-[#F3A5B2] hover:bg-[#FFF0F2] dark:hover:bg-[#3A2228] ml-auto"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete memory

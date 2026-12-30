@@ -214,6 +214,22 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["roomId", "type", "title", "body", "actorUid", "actorName", "targetTab", "readByUids", "createdAt"]
+    },
+    "CustomizationItem": {
+      "title": "CustomizationItem",
+      "description": "Shared room customization item for hero image, featured note, and partner avatars.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["hero", "note", "avatar"] },
+        "text": { "type": "string", "minLength": 0, "maxLength": 280 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 320000 },
+        "imageSource": { "type": "string", "enum": ["default", "upload", "url", "cafe_preset", "picnic_preset", "morning_preset"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "kind", "text", "imageUrl", "imageSource", "updatedByUid", "updatedByName", "updatedAt"]
     }
   },
   "firestore": {
@@ -227,6 +243,7 @@
     "/rooms/{roomId}/bucketList/{itemId}": { "schema": { "$ref": "#/entities/BucketItem" }, "description": "Shared bucket list items." },
     "/rooms/{roomId}/memories/{memoryId}": { "schema": { "$ref": "#/entities/Memory" }, "description": "Memory wall photos and captions." },
     "/rooms/{roomId}/dailyAnswers/{answerId}": { "schema": { "$ref": "#/entities/DailyAnswer" }, "description": "Answers to the daily couple question." },
-    "/rooms/{roomId}/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "In-app notifications and activity feed." }
+    "/rooms/{roomId}/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "In-app notifications and activity feed." },
+    "/rooms/{roomId}/customization/{itemId}": { "schema": { "$ref": "#/entities/CustomizationItem" }, "description": "Shared hero banner photo, custom pinned home note, and partner avatar overrides." }
   }
 }

@@ -286,6 +286,31 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isValidCustomization(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'kind', 'text', 'imageUrl', 'imageSource', 'updatedByUid', 'updatedByName', 'updatedAt'],
+        ['roomId', 'kind', 'text', 'imageUrl', 'imageSource', 'updatedByUid', 'updatedByName', 'updatedAt']
+      )
+      && data.roomId == roomId
+      && data.kind in ['hero', 'note', 'avatar']
+      && isStr(data.text, 0, 280)
+      && isStr(data.imageUrl, 0, 320000)
+      && data.imageSource in ['default', 'upload', 'url', 'cafe_preset', 'picnic_preset', 'morning_preset']
+      && isValidId(data.updatedByUid)
+      && isStr(data.updatedByName, 1, 60)
+      && data.updatedAt is timestamp;
+    }
+
+    function canEditCustomization(roomId, itemId) {
+      let room = get(/databases/$(database)/documents/rooms/$(roomId)).data;
+      return isSignedIn() && request.auth.uid in room.memberUids && (
+        itemId in ['hero', 'featured_note']
+        || (itemId == 'avatar_partner1' && room.partner1Uid == request.auth.uid)
+        || (itemId == 'avatar_partner2' && room.partner2Uid == request.auth.uid)
+      );
+    }
+
     // --- /users/{uid} (Owner-Only PII Isolation) ---
     match /users/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
@@ -511,7 +536,15 @@ service cloud.firestore {
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
           && isRoomMember(roomId);
-        allow update: if false;
+        allow update: if isVerified()
+          && isValidId(roomId) && isValidId(memoryId)
+          && isValidMemory(incoming(), roomId)
+          && isRoomMember(roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'date', 'imageUrl', 'imageSource']);
         allow delete: if isVerified() && isValidId(roomId) && isValidId(memoryId) && isRoomMember(roomId);
       }
 
@@ -564,6 +597,30 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids']);
         allow delete: if isVerified() && isValidId(roomId) && isValidId(notifId) && isRoomMember(roomId);
+      }
+
+      // --- Subcollection: customization ---
+      match /customization/{itemId} {
+        allow get: if isValidId(roomId) && isValidId(itemId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(itemId)
+          && isValidCustomization(incoming(), roomId)
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && canEditCustomization(roomId, itemId);
+        allow update: if isVerified()
+          && isValidId(roomId) && isValidId(itemId)
+          && isValidCustomization(incoming(), roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().kind == existing().kind
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageUrl', 'imageSource', 'updatedByUid', 'updatedByName', 'updatedAt'])
+          && canEditCustomization(roomId, itemId);
+        allow delete: if isVerified()
+          && isValidId(roomId) && isValidId(itemId)
+          && canEditCustomization(roomId, itemId);
       }
     }
 

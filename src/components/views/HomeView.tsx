@@ -9,9 +9,14 @@ import {
   Send,
   UserPlus,
   Mail,
+  Camera,
+  Pencil,
+  RotateCcw,
 } from 'lucide-react';
 import { Avatar } from '../Avatar';
-import { ASSETS } from '../../lib/media';
+import { ModalSheet } from '../ModalSheet';
+import { ImagePickerSheet } from '../ImagePickerSheet';
+import { ASSETS, resolveCustomImage } from '../../lib/media';
 import {
   RANDOM_LOVE_MESSAGES,
   getDailyQuestionForDate,
@@ -29,6 +34,8 @@ import type {
   AppNotification,
   AppTab,
   CoupleNote,
+  CustomImageSource,
+  CustomizationItem,
   DailyAnswer,
   LoveLetter,
   LoveReason,
@@ -47,10 +54,19 @@ interface HomeViewProps {
   reasons: LoveReason[];
   dailyAnswers: DailyAnswer[];
   notifications: AppNotification[];
+  heroCustomization: CustomizationItem | null;
+  featuredNoteCustomization: CustomizationItem | null;
+  hasCustomMyAvatar: boolean;
   onNavigate: (tab: AppTab) => void;
   onSendHug: () => Promise<void>;
   onSubmitDailyAnswer: (dateKey: string, question: string, answer: string) => Promise<void>;
   onQuickLove: (text: string) => Promise<void>;
+  onSaveHeroImage: (source: CustomImageSource, url: string) => Promise<void>;
+  onResetHeroImage: () => Promise<void>;
+  onSaveFeaturedNote: (text: string) => Promise<void>;
+  onClearFeaturedNote: () => Promise<void>;
+  onSaveMyAvatar: (source: CustomImageSource, url: string) => Promise<void>;
+  onResetMyAvatar: () => Promise<void>;
 }
 
 export function HomeView({
@@ -63,10 +79,19 @@ export function HomeView({
   reasons,
   dailyAnswers,
   notifications,
+  heroCustomization,
+  featuredNoteCustomization,
+  hasCustomMyAvatar,
   onNavigate,
   onSendHug,
   onSubmitDailyAnswer,
   onQuickLove,
+  onSaveHeroImage,
+  onResetHeroImage,
+  onSaveFeaturedNote,
+  onClearFeaturedNote,
+  onSaveMyAvatar,
+  onResetMyAvatar,
 }: HomeViewProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [sendingHug, setSendingHug] = useState(false);
@@ -82,10 +107,33 @@ export function HomeView({
   const [randomMessage, setRandomMessage] = useState(() =>
     pickRandomItem(RANDOM_LOVE_MESSAGES)
   );
+  const [showRandomPreview, setShowRandomPreview] = useState(false);
+  const [heroPickerOpen, setHeroPickerOpen] = useState(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [noteSheetOpen, setNoteSheetOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
   const [answerDraft, setAnswerDraft] = useState('');
   const [savingAnswer, setSavingAnswer] = useState(false);
   const [quickLoveDraft, setQuickLoveDraft] = useState('');
   const [sendingLove, setSendingLove] = useState(false);
+
+  const heroSrc = useMemo(
+    () =>
+      resolveCustomImage(
+        heroCustomization?.imageSource,
+        heroCustomization?.imageUrl,
+        ASSETS.heroCozyMorning
+      ),
+    [heroCustomization?.imageSource, heroCustomization?.imageUrl]
+  );
+
+  const hasPinnedNote = Boolean(featuredNoteCustomization?.text?.trim());
+  const showingPinned = hasPinnedNote && !showRandomPreview;
+
+  useEffect(() => {
+    setShowRandomPreview(false);
+  }, [featuredNoteCustomization?.text]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -170,13 +218,42 @@ export function HomeView({
     }
   };
 
+  const openEditFeaturedNote = () => {
+    setNoteDraft(featuredNoteCustomization?.text || randomMessage);
+    setNoteSheetOpen(true);
+  };
+
+  const handleSaveFeaturedNote = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!noteDraft.trim()) return;
+    setSavingNote(true);
+    try {
+      await onSaveFeaturedNote(noteDraft);
+      setShowRandomPreview(false);
+      setNoteSheetOpen(false);
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const handleClearFeaturedNote = async () => {
+    setSavingNote(true);
+    try {
+      await onClearFeaturedNote();
+      setShowRandomPreview(false);
+      setNoteSheetOpen(false);
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
   return (
     <div className="space-y-6 sm:space-y-8 animate-fade-soft">
       {/* Hero Banner with Both Partners + Live Counter */}
       <section className="relative rounded-3xl overflow-hidden border border-[#E9DFD7] dark:border-[#3A2F36] bg-[#2D2326]">
         <img
-          src={ASSETS.heroCozyMorning}
-          alt="Warm sunlit linen table with two ceramic coffee mugs and a sealed cream envelope"
+          src={heroSrc}
+          alt={room.title ? `${room.title} banner photo` : 'Our home banner photo'}
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover"
         />
@@ -186,7 +263,15 @@ export function HomeView({
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div>
               <div className="flex items-center -space-x-2.5 mb-3">
-                <Avatar name={myInfo.name} src={myInfo.photo} size="md" tone="rose" />
+                <button
+                  type="button"
+                  onClick={() => setAvatarPickerOpen(true)}
+                  className="relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 hover:scale-105 transition-transform"
+                  title="Change your photo"
+                  aria-label="Change your profile photo"
+                >
+                  <Avatar name={myInfo.name} src={myInfo.photo} size="md" tone="rose" />
+                </button>
                 {partnerInfo ? (
                   <Avatar
                     name={partnerInfo.name}
@@ -274,34 +359,76 @@ export function HomeView({
               </div>
             </div>
 
-            <div className="text-xs text-white/80 tabular-nums">
-              {elapsed.totalDays.toLocaleString()} {elapsed.isFuture ? 'days away' : 'days together'}
-              {room.lastHugCount > 0 && ` · ${room.lastHugCount} hugs shared`}
+            <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 text-xs text-white/80 tabular-nums">
+              <span>
+                {elapsed.totalDays.toLocaleString()} {elapsed.isFuture ? 'days away' : 'days together'}
+                {room.lastHugCount > 0 && ` · ${room.lastHugCount} hugs shared`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setHeroPickerOpen(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-black/45 hover:bg-black/60 backdrop-blur-sm border border-white/25 px-3.5 text-xs font-medium text-white transition-colors whitespace-nowrap"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                Change photo
+              </button>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Random Love Message + Quick Send */}
+      {/* Pinned / Random Love Message + Quick Send */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 rounded-3xl bg-[#FBEFF2] dark:bg-[#2A1D23] border border-[#EED5DC] dark:border-[#492F39] p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div>
-            <p className="text-xs font-medium text-[#9D4559] dark:text-[#EE9AB0] mb-2">
-              A little note for right now
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <p className="text-xs font-medium text-[#9D4559] dark:text-[#EE9AB0]">
+                A little note for right now
+              </p>
+              <button
+                type="button"
+                onClick={openEditFeaturedNote}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#8F3F52] dark:text-[#F3B6C5] hover:bg-white/70 dark:hover:bg-[#3A2730] transition-colors"
+              >
+                <Pencil className="h-3 w-3" />
+                Edit note
+              </button>
+            </div>
+            <p className="font-display italic text-xl sm:text-2xl leading-snug text-[#2B2124] dark:text-[#F6EAEF] whitespace-pre-wrap break-words">
+              “{showingPinned ? featuredNoteCustomization!.text : randomMessage}”
             </p>
-            <p className="font-display italic text-xl sm:text-2xl leading-snug text-[#2B2124] dark:text-[#F6EAEF]">
-              “{randomMessage}”
-            </p>
+            {showingPinned && featuredNoteCustomization && (
+              <p className="text-[11px] text-[#8F5F6D] dark:text-[#C99EAE] mt-2.5">
+                Pinned by {featuredNoteCustomization.updatedByName}
+                {featuredNoteCustomization.updatedAt
+                  ? ` · ${formatRelativeTime(featuredNoteCustomization.updatedAt)}`
+                  : ''}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => setRandomMessage(pickRandomItem(surprisePool, randomMessage))}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white dark:bg-[#3A2730] border border-[#E8CCD4] dark:border-[#593A47] px-4 py-2 text-sm font-medium text-[#8F3F52] dark:text-[#F3B6C5] hover:bg-[#FFF9FA] dark:hover:bg-[#462F3A] transition-colors"
-            >
-              <Sparkles className="h-4 w-4" />
-              Surprise me
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setRandomMessage(pickRandomItem(surprisePool, randomMessage));
+                  setShowRandomPreview(true);
+                }}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white dark:bg-[#3A2730] border border-[#E8CCD4] dark:border-[#593A47] px-4 py-2 text-sm font-medium text-[#8F3F52] dark:text-[#F3B6C5] hover:bg-[#FFF9FA] dark:hover:bg-[#462F3A] transition-colors"
+              >
+                <Sparkles className="h-4 w-4" />
+                Surprise me
+              </button>
+              {hasPinnedNote && showRandomPreview && (
+                <button
+                  type="button"
+                  onClick={() => setShowRandomPreview(false)}
+                  className="inline-flex min-h-[42px] items-center px-3 rounded-full text-xs font-medium text-[#8F3F52] dark:text-[#EE9AB0] hover:bg-white/60 dark:hover:bg-[#3A2730] transition-colors"
+                >
+                  Show pinned
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => onNavigate('letters')}
@@ -584,6 +711,111 @@ export function HomeView({
           </div>
         </div>
       </section>
+
+      {/* Hero Banner Photo Picker */}
+      <ImagePickerSheet
+        open={heroPickerOpen}
+        onClose={() => setHeroPickerOpen(false)}
+        title="Home banner photo"
+        subtitle="Shared live for both of you"
+        aspectClass="aspect-[16/9]"
+        maxDim={720}
+        allowPresets
+        currentSrc={heroSrc}
+        hasCustomValue={Boolean(heroCustomization && heroCustomization.imageSource !== 'default')}
+        onSave={onSaveHeroImage}
+        onReset={onResetHeroImage}
+      />
+
+      {/* Profile Avatar Picker */}
+      <ImagePickerSheet
+        open={avatarPickerOpen}
+        onClose={() => setAvatarPickerOpen(false)}
+        title="Your profile photo"
+        subtitle="Updates your avatar across your shared space"
+        aspectClass="aspect-square"
+        maxDim={320}
+        allowPresets={false}
+        currentSrc={myInfo.photo}
+        hasCustomValue={hasCustomMyAvatar}
+        onSave={onSaveMyAvatar}
+        onReset={onResetMyAvatar}
+      />
+
+      {/* Edit Pinned "A little note for right now" Sheet */}
+      <ModalSheet
+        open={noteSheetOpen}
+        onClose={() => setNoteSheetOpen(false)}
+        title="A little note for right now"
+        subtitle="Either of you can pin a sweet note to the top of Home"
+      >
+        <form onSubmit={handleSaveFeaturedNote} className="space-y-4">
+          <div>
+            <textarea
+              rows={3}
+              required
+              maxLength={280}
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              placeholder="Thinking of you today. Can’t wait to see your smile…"
+              className="w-full rounded-2xl bg-[#FAF7F4] dark:bg-[#191418] border border-[#E6DCD3] dark:border-[#3B3037] px-4 py-3 text-sm text-[#2B2124] dark:text-[#F4EBE6] placeholder:text-[#9B8B90] resize-none"
+            />
+            <p className="text-[11px] text-[#7D6C71] dark:text-[#A99A9F] text-right mt-1 tabular-nums">
+              {noteDraft.length}/280
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-[#6C5B60] dark:text-[#B8A9AE]">
+              Quick sweet ideas
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {RANDOM_LOVE_MESSAGES.slice(0, 6).map((msg) => (
+                <button
+                  key={msg}
+                  type="button"
+                  onClick={() => setNoteDraft(msg)}
+                  className="text-left text-xs rounded-full bg-[#FBEFF2] hover:bg-[#F6E1E6] dark:bg-[#33222A] dark:hover:bg-[#412B35] text-[#8F3F52] dark:text-[#F3B6C5] px-3 py-1.5 transition-colors line-clamp-1 max-w-full"
+                >
+                  {msg.length > 42 ? `${msg.slice(0, 42)}…` : msg}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EFE6DF] dark:border-[#332930]">
+            <div>
+              {hasPinnedNote && (
+                <button
+                  type="button"
+                  disabled={savingNote}
+                  onClick={handleClearFeaturedNote}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 px-3.5 rounded-full text-xs font-medium text-[#6C5B60] hover:bg-[#F4EEE8] dark:text-[#C5B3B8] dark:hover:bg-[#2E252B]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Use random notes
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={() => setNoteSheetOpen(false)}
+                className="min-h-[42px] px-4 rounded-full text-sm font-medium text-[#6C5B60] dark:text-[#C5B3B8]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingNote || !noteDraft.trim()}
+                className="min-h-[42px] px-6 rounded-full bg-[#B5546A] hover:bg-[#9D4559] disabled:opacity-50 text-white text-sm font-medium"
+              >
+                {savingNote ? 'Saving…' : 'Pin note'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </ModalSheet>
     </div>
   );
 }

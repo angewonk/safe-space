@@ -198,6 +198,26 @@ export interface DailyAnswer {
   updatedAt?: Timestamp | null;
 }
 
+export type CustomImageSource =
+  | 'default'
+  | 'upload'
+  | 'url'
+  | 'cafe_preset'
+  | 'picnic_preset'
+  | 'morning_preset';
+
+export interface CustomizationItem {
+  id: string;
+  roomId: string;
+  kind: 'hero' | 'note' | 'avatar';
+  text: string;
+  imageUrl: string;
+  imageSource: CustomImageSource;
+  updatedByUid: string;
+  updatedByName: string;
+  updatedAt?: Timestamp | null;
+}
+
 export interface AppNotification {
   id: string;
   roomId: string;

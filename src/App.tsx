@@ -31,6 +31,7 @@ import { MemoriesView } from './components/views/MemoriesView';
 import { BucketListView } from './components/views/BucketListView';
 import { SettingsView } from './components/views/SettingsView';
 import { useCoupleApp } from './hooks/useCoupleApp';
+import { ASSETS, resolveCustomImage } from './lib/media';
 import type { AppTab, Invite, ThemeMode } from './types';
 
 const DESKTOP_NAV: { id: AppTab; label: string }[] = [
@@ -278,12 +279,21 @@ function CoupleSpaceApp() {
             reasons={app.reasons}
             dailyAnswers={app.dailyAnswers}
             notifications={app.notifications}
+            heroCustomization={app.heroCustomization}
+            featuredNoteCustomization={app.featuredNoteCustomization}
+            hasCustomMyAvatar={app.hasCustomMyAvatar}
             onNavigate={setActiveTab}
             onSendHug={app.sendVirtualHug}
             onSubmitDailyAnswer={app.submitDailyAnswer}
             onQuickLove={(text) =>
               app.createLetter({ kind: 'message', title: '', content: text })
             }
+            onSaveHeroImage={app.saveHeroImage}
+            onResetHeroImage={app.resetHeroImage}
+            onSaveFeaturedNote={app.saveFeaturedNote}
+            onClearFeaturedNote={app.clearFeaturedNote}
+            onSaveMyAvatar={app.saveMyAvatar}
+            onResetMyAvatar={app.resetMyAvatar}
           />
         )}
 
@@ -328,6 +338,7 @@ function CoupleSpaceApp() {
           <MemoriesView
             memories={app.memories}
             onAddMemory={app.addMemory}
+            onUpdateMemory={app.updateMemory}
             onDeleteMemory={app.deleteMemory}
           />
         )}
@@ -349,8 +360,24 @@ function CoupleSpaceApp() {
             myUid={app.myInfo.uid}
             sentInvites={app.sentInvites}
             partnerInfo={app.partnerInfo}
+            heroSrc={resolveCustomImage(
+              app.heroCustomization?.imageSource,
+              app.heroCustomization?.imageUrl,
+              ASSETS.heroCozyMorning
+            )}
+            hasCustomHero={Boolean(
+              app.heroCustomization && app.heroCustomization.imageSource !== 'default'
+            )}
+            myPhoto={app.myInfo.photo}
+            hasCustomMyAvatar={app.hasCustomMyAvatar}
+            partner1DisplayPhoto={app.partner1CustomPhoto || app.activeRoom.partner1Photo}
+            partner2DisplayPhoto={app.partner2CustomPhoto || app.activeRoom.partner2Photo}
             onUpdateProfile={app.updateMyProfile}
             onUpdateRoom={app.updateRoomSettings}
+            onSaveHeroImage={app.saveHeroImage}
+            onResetHeroImage={app.resetHeroImage}
+            onSaveMyAvatar={app.saveMyAvatar}
+            onResetMyAvatar={app.resetMyAvatar}
             onSendInvite={app.sendInvite}
             onRevokeInvite={app.revokeInvite}
             onUpdateTheme={handleThemeChange}

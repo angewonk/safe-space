@@ -9,9 +9,11 @@ import {
   LogOut,
   Check,
   X,
+  Camera,
 } from 'lucide-react';
 import { Avatar } from '../Avatar';
-import type { Invite, Room, ThemeMode, UserProfile } from '../../types';
+import { ImagePickerSheet } from '../ImagePickerSheet';
+import type { CustomImageSource, Invite, Room, ThemeMode, UserProfile } from '../../types';
 
 interface SettingsViewProps {
   room: Room;
@@ -20,8 +22,18 @@ interface SettingsViewProps {
   myUid: string;
   sentInvites: Invite[];
   partnerInfo: { uid: string; name: string; fullName: string; photo: string } | null;
+  heroSrc: string;
+  hasCustomHero: boolean;
+  myPhoto: string;
+  hasCustomMyAvatar: boolean;
+  partner1DisplayPhoto: string;
+  partner2DisplayPhoto: string;
   onUpdateProfile: (displayName: string, nickname: string) => Promise<void>;
   onUpdateRoom: (title: string, anniversaryDate: string) => Promise<void>;
+  onSaveHeroImage: (source: CustomImageSource, url: string) => Promise<void>;
+  onResetHeroImage: () => Promise<void>;
+  onSaveMyAvatar: (source: CustomImageSource, url: string) => Promise<void>;
+  onResetMyAvatar: () => Promise<void>;
   onSendInvite: (email: string) => Promise<boolean | undefined>;
   onRevokeInvite: (inviteId: string) => Promise<void>;
   onUpdateTheme: (theme: ThemeMode) => Promise<void>;
@@ -37,8 +49,18 @@ export function SettingsView({
   myUid,
   sentInvites,
   partnerInfo,
+  heroSrc,
+  hasCustomHero,
+  myPhoto,
+  hasCustomMyAvatar,
+  partner1DisplayPhoto,
+  partner2DisplayPhoto,
   onUpdateProfile,
   onUpdateRoom,
+  onSaveHeroImage,
+  onResetHeroImage,
+  onSaveMyAvatar,
+  onResetMyAvatar,
   onSendInvite,
   onRevokeInvite,
   onUpdateTheme,
@@ -59,6 +81,8 @@ export function SettingsView({
   const [inviteEmail, setInviteEmail] = useState('');
   const [sendingInvite, setSendingInvite] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [heroPickerOpen, setHeroPickerOpen] = useState(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
 
   useEffect(() => {
     setDisplayName(profile?.displayName || '');
@@ -154,7 +178,7 @@ export function SettingsView({
           <div className="rounded-2xl bg-[#FAF7F4] dark:bg-[#191418] border border-[#EFE6DF] dark:border-[#32282F] p-3.5 flex items-center gap-3">
             <Avatar
               name={room.partner1Nickname || room.partner1Name}
-              src={room.partner1Photo}
+              src={partner1DisplayPhoto}
               size="md"
               tone="rose"
             />
@@ -171,7 +195,7 @@ export function SettingsView({
               <>
                 <Avatar
                   name={room.partner2Nickname || room.partner2Name}
-                  src={room.partner2Photo}
+                  src={partner2DisplayPhoto}
                   size="md"
                   tone="lavender"
                 />
@@ -246,6 +270,76 @@ export function SettingsView({
             )}
           </div>
         )}
+      </section>
+
+      {/* Customize Images */}
+      <section className="rounded-3xl bg-white dark:bg-[#211B1F] border border-[#E9DFD7] dark:border-[#3A2F36] p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="font-display text-xl text-[#2B2124] dark:text-[#F4EBE6]">
+            Customize images
+          </h2>
+          <p className="text-xs text-[#6C5B60] dark:text-[#B8A9AE] mt-0.5">
+            Personalize your profile photo and your shared Home banner photo.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="rounded-2xl bg-[#FAF7F4] dark:bg-[#191418] border border-[#EFE6DF] dark:border-[#32282F] p-4 flex flex-col justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <Avatar
+                name={profile?.nickname || profile?.displayName || 'You'}
+                src={myPhoto}
+                size="lg"
+                tone="rose"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[#2B2124] dark:text-[#F4EBE6]">
+                  Your profile photo
+                </p>
+                <p className="text-xs text-[#7D6C71] dark:text-[#A99A9F] mt-0.5">
+                  Shown on Home, Notes, and Settings
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAvatarPickerOpen(true)}
+              className="self-start inline-flex min-h-[40px] items-center gap-2 rounded-full bg-white hover:bg-[#F4EEE8] dark:bg-[#2A2227] dark:hover:bg-[#352B31] border border-[#E6DCD3] dark:border-[#3B3037] px-4 text-xs font-medium text-[#2B2124] dark:text-[#F4EBE6] transition-colors"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              Change photo
+            </button>
+          </div>
+
+          <div className="rounded-2xl bg-[#FAF7F4] dark:bg-[#191418] border border-[#EFE6DF] dark:border-[#32282F] overflow-hidden flex flex-col justify-between">
+            <div className="aspect-[16/9] w-full bg-[#EDE4DC] dark:bg-[#2C2429] overflow-hidden">
+              <img
+                src={heroSrc}
+                alt="Home banner preview"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="p-4 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[#2B2124] dark:text-[#F4EBE6] truncate">
+                  Home banner photo
+                </p>
+                <p className="text-xs text-[#7D6C71] dark:text-[#A99A9F]">
+                  Shared for both of you
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHeroPickerOpen(true)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white hover:bg-[#F4EEE8] dark:bg-[#2A2227] dark:hover:bg-[#352B31] border border-[#E6DCD3] dark:border-[#3B3037] px-3.5 text-xs font-medium text-[#2B2124] dark:text-[#F4EBE6] whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                Change
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Your Profile */}
@@ -412,6 +506,34 @@ export function SettingsView({
           </button>
         </div>
       </section>
+
+      <ImagePickerSheet
+        open={heroPickerOpen}
+        onClose={() => setHeroPickerOpen(false)}
+        title="Home banner photo"
+        subtitle="Shared live for both of you"
+        aspectClass="aspect-[16/9]"
+        maxDim={720}
+        allowPresets
+        currentSrc={heroSrc}
+        hasCustomValue={hasCustomHero}
+        onSave={onSaveHeroImage}
+        onReset={onResetHeroImage}
+      />
+
+      <ImagePickerSheet
+        open={avatarPickerOpen}
+        onClose={() => setAvatarPickerOpen(false)}
+        title="Your profile photo"
+        subtitle="Updates your avatar across your shared space"
+        aspectClass="aspect-square"
+        maxDim={320}
+        allowPresets={false}
+        currentSrc={myPhoto}
+        hasCustomValue={hasCustomMyAvatar}
+        onSave={onSaveMyAvatar}
+        onReset={onResetMyAvatar}
+      />
     </div>
   );
 }

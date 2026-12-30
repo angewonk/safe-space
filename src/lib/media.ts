@@ -2,7 +2,7 @@ import heroCozyMorning from '../assets/images/hero_cozy_morning_1798623525441.jp
 import authScrapbookFlatlay from '../assets/images/auth_scrapbook_flatlay_1798623526807.jpg';
 import memoryCafeDate from '../assets/images/memory_cafe_date_1798623526510.jpg';
 import memorySunsetPicnic from '../assets/images/memory_sunset_picnic_1798623527818.jpg';
-import type { MemoryImageSource } from '../types';
+import type { CustomImageSource, MemoryImageSource } from '../types';
 
 export const ASSETS = {
   heroCozyMorning,
@@ -26,6 +26,18 @@ export function resolveMemoryImage(imageSource: MemoryImageSource, imageUrl: str
   if (imageSource === 'picnic_preset') return memorySunsetPicnic;
   if (imageSource === 'morning_preset') return heroCozyMorning;
   return imageUrl;
+}
+
+export function resolveCustomImage(
+  imageSource: CustomImageSource | undefined,
+  imageUrl: string | undefined,
+  fallback: string
+): string {
+  if (!imageSource || imageSource === 'default') return fallback;
+  if (imageSource === 'cafe_preset') return memoryCafeDate;
+  if (imageSource === 'picnic_preset') return memorySunsetPicnic;
+  if (imageSource === 'morning_preset') return heroCozyMorning;
+  return imageUrl || fallback;
 }
 
 export async function compressImageToDataUrl(file: File, maxDim = 720): Promise<string> {

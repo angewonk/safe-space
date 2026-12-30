@@ -34,6 +34,8 @@ import type {
   BucketCategory,
   BucketItem,
   CoupleNote,
+  CustomImageSource,
+  CustomizationItem,
   DailyAnswer,
   Invite,
   LetterKind,
@@ -98,6 +100,7 @@ export function useCoupleApp(
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [dailyAnswers, setDailyAnswers] = useState<DailyAnswer[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [customizations, setCustomizations] = useState<CustomizationItem[]>([]);
 
   const [hugBurst, setHugBurst] = useState<{ fromName: string; id: number } | null>(null);
   const seenHugCountRef = useRef<number | null>(null);
@@ -323,6 +326,7 @@ export function useCoupleApp(
       setMemories([]);
       setDailyAnswers([]);
       setNotifications([]);
+      setCustomizations([]);
       seenNotifIdsRef.current = null;
       return;
     }
@@ -335,6 +339,7 @@ export function useCoupleApp(
     const memoriesPath = `rooms/${activeRoomId}/memories`;
     const answersPath = `rooms/${activeRoomId}/dailyAnswers`;
     const notifPath = `rooms/${activeRoomId}/notifications`;
+    const customPath = `rooms/${activeRoomId}/customization`;
 
     const unsubs = [
       onSnapshot(
@@ -417,6 +422,17 @@ export function useCoupleApp(
         },
         (err) => handleFirestoreError(err, OperationType.LIST, notifPath)
       ),
+      onSnapshot(
+        query(collection(db, customPath), limit(10)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<CustomizationItem, 'id'>),
+          }));
+          setCustomizations(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, customPath)
+      ),
     ];
 
     return () => {
@@ -430,6 +446,26 @@ export function useCoupleApp(
     return raw.slice(0, 60);
   }, [profile?.nickname, profile?.displayName, user?.displayName]);
 
+  const heroCustomization = useMemo(
+    () => customizations.find((c) => c.id === 'hero') ?? null,
+    [customizations]
+  );
+
+  const featuredNoteCustomization = useMemo(
+    () => customizations.find((c) => c.id === 'featured_note') ?? null,
+    [customizations]
+  );
+
+  const partner1AvatarCustom = useMemo(
+    () => customizations.find((c) => c.id === 'avatar_partner1') ?? null,
+    [customizations]
+  );
+
+  const partner2AvatarCustom = useMemo(
+    () => customizations.find((c) => c.id === 'avatar_partner2') ?? null,
+    [customizations]
+  );
+
   const partnerInfo = useMemo(() => {
     if (!activeRoom || !uid) return null;
     const amPartner1 = activeRoom.partner1Uid === uid;
@@ -439,16 +475,16 @@ export function useCoupleApp(
         uid: activeRoom.partner2Uid,
         name: activeRoom.partner2Nickname || activeRoom.partner2Name || 'Partner',
         fullName: activeRoom.partner2Name || 'Partner',
-        photo: activeRoom.partner2Photo || '',
+        photo: partner2AvatarCustom?.imageUrl || activeRoom.partner2Photo || '',
       };
     }
     return {
       uid: activeRoom.partner1Uid,
       name: activeRoom.partner1Nickname || activeRoom.partner1Name || 'Partner',
       fullName: activeRoom.partner1Name || 'Partner',
-      photo: activeRoom.partner1Photo || '',
+      photo: partner1AvatarCustom?.imageUrl || activeRoom.partner1Photo || '',
     };
-  }, [activeRoom, uid]);
+  }, [activeRoom, uid, partner1AvatarCustom?.imageUrl, partner2AvatarCustom?.imageUrl]);
 
   const myInfo = useMemo(() => {
     if (!activeRoom || !uid) {
@@ -460,17 +496,30 @@ export function useCoupleApp(
       };
     }
     const amPartner1 = activeRoom.partner1Uid === uid;
+    const customMyPhoto = amPartner1
+      ? partner1AvatarCustom?.imageUrl
+      : partner2AvatarCustom?.imageUrl;
     return {
       uid,
       name: amPartner1
         ? activeRoom.partner1Nickname || activeRoom.partner1Name || myDisplayName
         : activeRoom.partner2Nickname || activeRoom.partner2Name || myDisplayName,
-      photo: amPartner1
-        ? activeRoom.partner1Photo || profile?.photoURL || user?.photoURL || ''
-        : activeRoom.partner2Photo || profile?.photoURL || user?.photoURL || '',
+      photo:
+        customMyPhoto ||
+        (amPartner1
+          ? activeRoom.partner1Photo || profile?.photoURL || user?.photoURL || ''
+          : activeRoom.partner2Photo || profile?.photoURL || user?.photoURL || ''),
       role: amPartner1 ? ('partner1' as const) : ('partner2' as const),
     };
-  }, [activeRoom, uid, myDisplayName, profile?.photoURL, user?.photoURL]);
+  }, [
+    activeRoom,
+    uid,
+    myDisplayName,
+    profile?.photoURL,
+    user?.photoURL,
+    partner1AvatarCustom?.imageUrl,
+    partner2AvatarCustom?.imageUrl,
+  ]);
 
   const addNotification = useCallback(
     async (
@@ -1262,6 +1311,38 @@ export function useCoupleApp(
     [user, activeRoomId, myInfo.name, pushToast, addNotification]
   );
 
+  const updateMemory = useCallback(
+    async (input: {
+      id: string;
+      title: string;
+      caption: string;
+      date: string;
+      imageUrl: string;
+      imageSource: MemoryImageSource;
+    }) => {
+      if (!user || !activeRoomId) return;
+      const title = input.title.trim().slice(0, 100);
+      if (!title) return;
+      try {
+        await updateDoc(doc(db, 'rooms', activeRoomId, 'memories', input.id), {
+          title,
+          caption: input.caption.trim().slice(0, 600),
+          date: input.date.trim().slice(0, 10),
+          imageUrl: input.imageUrl.slice(0, 320000),
+          imageSource: input.imageSource,
+        });
+        pushToast('Memory updated.', 'success');
+      } catch (err) {
+        handleFirestoreError(
+          err,
+          OperationType.UPDATE,
+          `rooms/${activeRoomId}/memories/${input.id}`
+        );
+      }
+    },
+    [user, activeRoomId, pushToast]
+  );
+
   const deleteMemory = useCallback(
     async (memoryId: string) => {
       if (!activeRoomId) return;
@@ -1274,6 +1355,140 @@ export function useCoupleApp(
     },
     [activeRoomId, pushToast]
   );
+
+  // --- Room Customization (Hero Banner, Featured Note, Avatars) ---
+  const upsertCustomization = useCallback(
+    async (
+      itemId: 'hero' | 'featured_note' | 'avatar_partner1' | 'avatar_partner2',
+      kind: 'hero' | 'note' | 'avatar',
+      data: { text: string; imageUrl: string; imageSource: CustomImageSource }
+    ) => {
+      if (!user || !activeRoomId) return;
+      const ref = doc(db, 'rooms', activeRoomId, 'customization', itemId);
+      const existsAlready = customizations.some((c) => c.id === itemId);
+      try {
+        if (existsAlready) {
+          await updateDoc(ref, {
+            text: data.text.slice(0, 280),
+            imageUrl: data.imageUrl.slice(0, 320000),
+            imageSource: data.imageSource,
+            updatedByUid: user.uid,
+            updatedByName: myInfo.name.slice(0, 60),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(ref, {
+            roomId: activeRoomId,
+            kind,
+            text: data.text.slice(0, 280),
+            imageUrl: data.imageUrl.slice(0, 320000),
+            imageSource: data.imageSource,
+            updatedByUid: user.uid,
+            updatedByName: myInfo.name.slice(0, 60),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (err) {
+        handleFirestoreError(
+          err,
+          existsAlready ? OperationType.UPDATE : OperationType.CREATE,
+          `rooms/${activeRoomId}/customization/${itemId}`
+        );
+      }
+    },
+    [user, activeRoomId, customizations, myInfo.name]
+  );
+
+  const saveHeroImage = useCallback(
+    async (imageSource: CustomImageSource, imageUrl: string) => {
+      if (!activeRoomId) return;
+      await upsertCustomization('hero', 'hero', {
+        text: '',
+        imageUrl,
+        imageSource,
+      });
+      pushToast('Home banner photo updated for both of you.', 'success');
+      await addNotification(
+        activeRoomId,
+        'system',
+        `${myInfo.name} updated your home banner photo`,
+        'Check out the new look on Home.',
+        'home'
+      );
+    },
+    [activeRoomId, upsertCustomization, pushToast, addNotification, myInfo.name]
+  );
+
+  const resetHeroImage = useCallback(async () => {
+    if (!activeRoomId) return;
+    try {
+      await deleteDoc(doc(db, 'rooms', activeRoomId, 'customization', 'hero'));
+      pushToast('Home banner reset to default.', 'info');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `rooms/${activeRoomId}/customization/hero`);
+    }
+  }, [activeRoomId, pushToast]);
+
+  const saveFeaturedNote = useCallback(
+    async (text: string) => {
+      if (!activeRoomId) return;
+      const clean = text.trim().slice(0, 280);
+      if (!clean) return;
+      await upsertCustomization('featured_note', 'note', {
+        text: clean,
+        imageUrl: '',
+        imageSource: 'default',
+      });
+      pushToast('Pinned note updated for both of you.', 'success');
+      await addNotification(
+        activeRoomId,
+        'note',
+        `${myInfo.name} updated “A little note for right now”`,
+        clean.slice(0, 90),
+        'home'
+      );
+    },
+    [activeRoomId, upsertCustomization, pushToast, addNotification, myInfo.name]
+  );
+
+  const clearFeaturedNote = useCallback(async () => {
+    if (!activeRoomId) return;
+    try {
+      await deleteDoc(doc(db, 'rooms', activeRoomId, 'customization', 'featured_note'));
+      pushToast('Switched back to random sweet notes.', 'info');
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.DELETE,
+        `rooms/${activeRoomId}/customization/featured_note`
+      );
+    }
+  }, [activeRoomId, pushToast]);
+
+  const saveMyAvatar = useCallback(
+    async (imageSource: CustomImageSource, imageUrl: string) => {
+      if (!activeRoomId) return;
+      const slot = myInfo.role === 'partner1' ? 'avatar_partner1' : 'avatar_partner2';
+      await upsertCustomization(slot, 'avatar', {
+        text: '',
+        imageUrl,
+        imageSource,
+      });
+      pushToast('Profile photo updated.', 'success');
+    },
+    [activeRoomId, myInfo.role, upsertCustomization, pushToast]
+  );
+
+  const resetMyAvatar = useCallback(async () => {
+    if (!activeRoomId) return;
+    const slot = myInfo.role === 'partner1' ? 'avatar_partner1' : 'avatar_partner2';
+    try {
+      await deleteDoc(doc(db, 'rooms', activeRoomId, 'customization', slot));
+      pushToast('Switched back to your Google photo.', 'info');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `rooms/${activeRoomId}/customization/${slot}`);
+    }
+  }, [activeRoomId, myInfo.role, pushToast]);
 
   // --- Daily Question ---
   const submitDailyAnswer = useCallback(
@@ -1513,6 +1728,13 @@ export function useCoupleApp(
     memories,
     dailyAnswers,
     notifications,
+    heroCustomization,
+    featuredNoteCustomization,
+    hasCustomMyAvatar: Boolean(
+      myInfo.role === 'partner1' ? partner1AvatarCustom : partner2AvatarCustom
+    ),
+    partner1CustomPhoto: partner1AvatarCustom?.imageUrl || '',
+    partner2CustomPhoto: partner2AvatarCustom?.imageUrl || '',
     hugBurst,
     createRoom,
     sendInvite,
@@ -1536,7 +1758,14 @@ export function useCoupleApp(
     toggleBucketItem,
     deleteBucketItem,
     addMemory,
+    updateMemory,
     deleteMemory,
+    saveHeroImage,
+    resetHeroImage,
+    saveFeaturedNote,
+    clearFeaturedNote,
+    saveMyAvatar,
+    resetMyAvatar,
     submitDailyAnswer,
     sendVirtualHug,
     markNotificationRead,
