@@ -1,0 +1,232 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner-only user profile and preferences containing PII email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "nickname": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "email": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "photoURL": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "activeRoomId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "browserNotifications": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "nickname", "email", "photoURL", "activeRoomId", "theme", "browserNotifications", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Private couple space shared by strictly up to two verified partners.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of 1 to 2 member UIDs." },
+        "partner1Uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partner1Name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "partner1Nickname": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "partner1Photo": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "partner2Uid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "partner2Name": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "partner2Nickname": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "partner2Photo": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "acceptedInviteId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "anniversaryDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "lastHugByUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "lastHugByName": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "lastHugCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "ownerUid", "memberUids",
+        "partner1Uid", "partner1Name", "partner1Nickname", "partner1Photo",
+        "partner2Uid", "partner2Name", "partner2Nickname", "partner2Photo",
+        "acceptedInviteId", "anniversaryDate",
+        "lastHugByUid", "lastHugByName", "lastHugCount",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Email-verified invitation to join a couple room as partner 2.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "inviterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviterName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "inviteeEmail": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomTitle", "inviterUid", "inviterName", "inviteeEmail", "status", "createdAt", "updatedAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Shared digital sticky note inside a couple room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "category": { "type": "string", "enum": ["remember", "important", "thoughts", "love", "personal", "together"] },
+        "color": { "type": "string", "enum": ["cream", "blush", "lavender", "sage", "butter", "sky"] },
+        "isPinned": { "type": "boolean" },
+        "isFavorite": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "title", "content", "category", "color", "isPinned", "isFavorite", "createdByUid", "createdByName", "updatedByUid", "updatedByName", "createdAt", "updatedAt"]
+    },
+    "Letter": {
+      "title": "Letter",
+      "description": "Love message, scheduled letter, or open-when envelope.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["message", "scheduled", "open_when"] },
+        "title": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "openCondition": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "unlockAt": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "isOpened": { "type": "boolean" },
+        "isFavorite": { "type": "boolean" },
+        "reactions": { "type": "array", "description": "Bounded list of up to 20 emoji reaction tokens." },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "kind", "title", "content", "openCondition", "unlockAt", "isOpened", "isFavorite", "reactions", "createdByUid", "createdByName", "updatedByName", "createdAt", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Shared reminder or to-do item for either partner or both.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "dueDate": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "dueTime": { "type": "string", "minLength": 0, "maxLength": 5 },
+        "assignedTo": { "type": "string", "enum": ["partner1", "partner2", "both"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly"] },
+        "completed": { "type": "boolean" },
+        "completedByUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "completedByName": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "title", "description", "dueDate", "dueTime", "assignedTo", "priority", "recurrence", "completed", "completedByUid", "completedByName", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "Reason": {
+      "title": "Reason",
+      "description": "A reason why I love you entry.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "text", "createdByUid", "createdByName", "createdAt"]
+    },
+    "BucketItem": {
+      "title": "BucketItem",
+      "description": "Shared bucket list experience or goal.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "category": { "type": "string", "enum": ["travel", "date", "milestone", "cozy", "adventure"] },
+        "completed": { "type": "boolean" },
+        "completedByName": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "targetSeason": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "title", "description", "category", "completed", "completedByName", "targetSeason", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "Shared photo memory with caption and date.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "caption": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "date": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 320000 },
+        "imageSource": { "type": "string", "enum": ["upload", "url", "cafe_preset", "picnic_preset", "morning_preset"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "title", "caption", "date", "imageUrl", "imageSource", "createdByUid", "createdByName", "createdAt"]
+    },
+    "DailyAnswer": {
+      "title": "DailyAnswer",
+      "description": "Partner answer to the daily couple conversation question.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "question": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "dateKey", "question", "answer", "authorUid", "authorName", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app activity feed entry and notification item.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["note", "letter", "scheduled", "reminder", "hug", "bucket", "memory", "reason", "question", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetTab": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "readByUids": { "type": "array", "description": "Bounded list of up to 2 member UIDs who have read this notification." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "type", "title", "body", "actorUid", "actorName", "targetTab", "readByUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Owner-only user profile and preferences." },
+    "/rooms/{roomId}": { "schema": { "$ref": "#/entities/Room" }, "description": "Couple room master gate document (max 2 members)." },
+    "/invites/{inviteId}": { "schema": { "$ref": "#/entities/Invite" }, "description": "Email-verified room invitations." },
+    "/rooms/{roomId}/notes/{noteId}": { "schema": { "$ref": "#/entities/Note" }, "description": "Shared sticky notes." },
+    "/rooms/{roomId}/letters/{letterId}": { "schema": { "$ref": "#/entities/Letter" }, "description": "Love letters, scheduled notes, and open-when envelopes." },
+    "/rooms/{roomId}/reminders/{reminderId}": { "schema": { "$ref": "#/entities/Reminder" }, "description": "Shared reminders and to-dos." },
+    "/rooms/{roomId}/reasons/{reasonId}": { "schema": { "$ref": "#/entities/Reason" }, "description": "Reasons why I love you." },
+    "/rooms/{roomId}/bucketList/{itemId}": { "schema": { "$ref": "#/entities/BucketItem" }, "description": "Shared bucket list items." },
+    "/rooms/{roomId}/memories/{memoryId}": { "schema": { "$ref": "#/entities/Memory" }, "description": "Memory wall photos and captions." },
+    "/rooms/{roomId}/dailyAnswers/{answerId}": { "schema": { "$ref": "#/entities/DailyAnswer" }, "description": "Answers to the daily couple question." },
+    "/rooms/{roomId}/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "In-app notifications and activity feed." }
+  }
+}

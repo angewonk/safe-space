@@ -1,0 +1,6 @@
+{
+  "name": "Between Us",
+  "description": "A cozy, private digital space for two partners to share notes, love letters, reminders, memories, and little surprises in real time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

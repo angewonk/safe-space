@@ -1,0 +1,617 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function userEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function hasExactKeys(data, reqKeys, allKeys) {
+      return data.keys().hasAll(reqKeys) && data.keys().hasOnly(allKeys);
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isRoomMember(roomId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids;
+    }
+
+    function isRoomOwner(roomId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerUid == request.auth.uid;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data) {
+      return hasExactKeys(
+        data,
+        ['uid', 'displayName', 'nickname', 'email', 'photoURL', 'activeRoomId', 'theme', 'browserNotifications', 'createdAt', 'updatedAt'],
+        ['uid', 'displayName', 'nickname', 'email', 'photoURL', 'activeRoomId', 'theme', 'browserNotifications', 'createdAt', 'updatedAt']
+      )
+      && isValidId(data.uid)
+      && isStr(data.displayName, 1, 60)
+      && isStr(data.nickname, 0, 40)
+      && isStr(data.email, 0, 120)
+      && isStr(data.photoURL, 0, 500)
+      && (data.activeRoomId == '' || isValidId(data.activeRoomId))
+      && data.theme in ['light', 'dark', 'system']
+      && data.browserNotifications is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return hasExactKeys(
+        data,
+        [
+          'title', 'ownerUid', 'memberUids',
+          'partner1Uid', 'partner1Name', 'partner1Nickname', 'partner1Photo',
+          'partner2Uid', 'partner2Name', 'partner2Nickname', 'partner2Photo',
+          'acceptedInviteId', 'anniversaryDate',
+          'lastHugByUid', 'lastHugByName', 'lastHugCount',
+          'createdAt', 'updatedAt'
+        ],
+        [
+          'title', 'ownerUid', 'memberUids',
+          'partner1Uid', 'partner1Name', 'partner1Nickname', 'partner1Photo',
+          'partner2Uid', 'partner2Name', 'partner2Nickname', 'partner2Photo',
+          'acceptedInviteId', 'anniversaryDate',
+          'lastHugByUid', 'lastHugByName', 'lastHugCount',
+          'createdAt', 'updatedAt'
+        ]
+      )
+      && isStr(data.title, 1, 80)
+      && isValidId(data.ownerUid)
+      && data.memberUids is list
+      && data.memberUids.size() >= 1
+      && data.memberUids.size() <= 2
+      && data.memberUids[0] is string
+      && isValidId(data.partner1Uid)
+      && data.partner1Uid == data.ownerUid
+      && isStr(data.partner1Name, 1, 60)
+      && isStr(data.partner1Nickname, 0, 40)
+      && isStr(data.partner1Photo, 0, 500)
+      && (data.partner2Uid == '' || isValidId(data.partner2Uid))
+      && isStr(data.partner2Name, 0, 60)
+      && isStr(data.partner2Nickname, 0, 40)
+      && isStr(data.partner2Photo, 0, 500)
+      && (data.acceptedInviteId == '' || isValidId(data.acceptedInviteId))
+      && isStr(data.anniversaryDate, 10, 10)
+      && data.anniversaryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+      && (data.lastHugByUid == '' || isValidId(data.lastHugByUid))
+      && isStr(data.lastHugByName, 0, 60)
+      && data.lastHugCount is number
+      && data.lastHugCount >= 0
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'roomTitle', 'inviterUid', 'inviterName', 'inviteeEmail', 'status', 'createdAt', 'updatedAt'],
+        ['roomId', 'roomTitle', 'inviterUid', 'inviterName', 'inviteeEmail', 'status', 'createdAt', 'updatedAt']
+      )
+      && isValidId(data.roomId)
+      && isStr(data.roomTitle, 1, 80)
+      && isValidId(data.inviterUid)
+      && isStr(data.inviterName, 1, 60)
+      && isStr(data.inviteeEmail, 3, 120)
+      && data.inviteeEmail == data.inviteeEmail.lower()
+      && data.status in ['pending', 'accepted', 'declined', 'revoked']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'title', 'content', 'category', 'color', 'isPinned', 'isFavorite', 'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'],
+        ['roomId', 'title', 'content', 'category', 'color', 'isPinned', 'isFavorite', 'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt']
+      )
+      && data.roomId == roomId
+      && isStr(data.title, 0, 120)
+      && isStr(data.content, 1, 3000)
+      && data.category in ['remember', 'important', 'thoughts', 'love', 'personal', 'together']
+      && data.color in ['cream', 'blush', 'lavender', 'sage', 'butter', 'sky']
+      && data.isPinned is bool
+      && data.isFavorite is bool
+      && isValidId(data.createdByUid)
+      && isStr(data.createdByName, 1, 60)
+      && isValidId(data.updatedByUid)
+      && isStr(data.updatedByName, 1, 60)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidLetter(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'kind', 'title', 'content', 'openCondition', 'unlockAt', 'isOpened', 'isFavorite', 'reactions', 'createdByUid', 'createdByName', 'updatedByName', 'createdAt', 'updatedAt'],
+        ['roomId', 'kind', 'title', 'content', 'openCondition', 'unlockAt', 'isOpened', 'isFavorite', 'reactions', 'createdByUid', 'createdByName', 'updatedByName', 'createdAt', 'updatedAt']
+      )
+      && data.roomId == roomId
+      && data.kind in ['message', 'scheduled', 'open_when']
+      && isStr(data.title, 0, 120)
+      && isStr(data.content, 1, 5000)
+      && isStr(data.openCondition, 0, 120)
+      && isStr(data.unlockAt, 0, 40)
+      && data.isOpened is bool
+      && data.isFavorite is bool
+      && data.reactions is list
+      && data.reactions.size() <= 20
+      && (data.reactions.size() == 0 || data.reactions[0] is string)
+      && isValidId(data.createdByUid)
+      && isStr(data.createdByName, 1, 60)
+      && isStr(data.updatedByName, 1, 60)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidReminder(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'title', 'description', 'dueDate', 'dueTime', 'assignedTo', 'priority', 'recurrence', 'completed', 'completedByUid', 'completedByName', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'],
+        ['roomId', 'title', 'description', 'dueDate', 'dueTime', 'assignedTo', 'priority', 'recurrence', 'completed', 'completedByUid', 'completedByName', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']
+      )
+      && data.roomId == roomId
+      && isStr(data.title, 1, 120)
+      && isStr(data.description, 0, 1000)
+      && isStr(data.dueDate, 0, 10)
+      && isStr(data.dueTime, 0, 5)
+      && data.assignedTo in ['partner1', 'partner2', 'both']
+      && data.priority in ['low', 'medium', 'high']
+      && data.recurrence in ['none', 'daily', 'weekly', 'monthly']
+      && data.completed is bool
+      && (data.completedByUid == '' || isValidId(data.completedByUid))
+      && isStr(data.completedByName, 0, 60)
+      && isValidId(data.createdByUid)
+      && isStr(data.createdByName, 1, 60)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidReason(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'text', 'createdByUid', 'createdByName', 'createdAt'],
+        ['roomId', 'text', 'createdByUid', 'createdByName', 'createdAt']
+      )
+      && data.roomId == roomId
+      && isStr(data.text, 1, 500)
+      && isValidId(data.createdByUid)
+      && isStr(data.createdByName, 1, 60)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidBucketItem(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'title', 'description', 'category', 'completed', 'completedByName', 'targetSeason', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'],
+        ['roomId', 'title', 'description', 'category', 'completed', 'completedByName', 'targetSeason', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']
+      )
+      && data.roomId == roomId
+      && isStr(data.title, 1, 140)
+      && isStr(data.description, 0, 600)
+      && data.category in ['travel', 'date', 'milestone', 'cozy', 'adventure']
+      && data.completed is bool
+      && isStr(data.completedByName, 0, 60)
+      && isStr(data.targetSeason, 0, 40)
+      && isValidId(data.createdByUid)
+      && isStr(data.createdByName, 1, 60)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMemory(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'title', 'caption', 'date', 'imageUrl', 'imageSource', 'createdByUid', 'createdByName', 'createdAt'],
+        ['roomId', 'title', 'caption', 'date', 'imageUrl', 'imageSource', 'createdByUid', 'createdByName', 'createdAt']
+      )
+      && data.roomId == roomId
+      && isStr(data.title, 1, 100)
+      && isStr(data.caption, 0, 600)
+      && isStr(data.date, 0, 10)
+      && isStr(data.imageUrl, 0, 320000)
+      && data.imageSource in ['upload', 'url', 'cafe_preset', 'picnic_preset', 'morning_preset']
+      && isValidId(data.createdByUid)
+      && isStr(data.createdByName, 1, 60)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidDailyAnswer(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'dateKey', 'question', 'answer', 'authorUid', 'authorName', 'createdAt', 'updatedAt'],
+        ['roomId', 'dateKey', 'question', 'answer', 'authorUid', 'authorName', 'createdAt', 'updatedAt']
+      )
+      && data.roomId == roomId
+      && isStr(data.dateKey, 10, 10)
+      && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+      && isStr(data.question, 1, 300)
+      && isStr(data.answer, 1, 1000)
+      && isValidId(data.authorUid)
+      && isStr(data.authorName, 1, 60)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, roomId) {
+      return hasExactKeys(
+        data,
+        ['roomId', 'type', 'title', 'body', 'actorUid', 'actorName', 'targetTab', 'readByUids', 'createdAt'],
+        ['roomId', 'type', 'title', 'body', 'actorUid', 'actorName', 'targetTab', 'readByUids', 'createdAt']
+      )
+      && data.roomId == roomId
+      && data.type in ['note', 'letter', 'scheduled', 'reminder', 'hug', 'bucket', 'memory', 'reason', 'question', 'system']
+      && isStr(data.title, 1, 140)
+      && isStr(data.body, 0, 300)
+      && isValidId(data.actorUid)
+      && isStr(data.actorName, 1, 60)
+      && isStr(data.targetTab, 0, 40)
+      && data.readByUids is list
+      && data.readByUids.size() <= 2
+      && (data.readByUids.size() == 0 || data.readByUids[0] is string)
+      && data.createdAt is timestamp;
+    }
+
+    // --- /users/{uid} (Owner-Only PII Isolation) ---
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == userEmail()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isValidUser(incoming())
+        && request.auth.uid == uid
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'nickname', 'photoURL', 'activeRoomId', 'theme', 'browserNotifications', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- /rooms/{roomId} (Private Couple Space, max 2 members) ---
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow create: if isVerified()
+        && isValidId(roomId)
+        && isValidRoom(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().partner1Uid == request.auth.uid
+        && incoming().partner2Uid == ''
+        && incoming().partner2Name == ''
+        && incoming().partner2Nickname == ''
+        && incoming().partner2Photo == ''
+        && incoming().acceptedInviteId == ''
+        && incoming().lastHugByUid == ''
+        && incoming().lastHugCount == 0
+        && incoming().memberUids.size() == 1
+        && incoming().memberUids[0] == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(roomId)
+        && isValidRoom(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().partner1Uid == existing().partner1Uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner updates room title or anniversary date
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'anniversaryDate', 'updatedAt'])
+          )
+          // Action 2: Partner 1 updates their own display profile
+          || (
+            existing().partner1Uid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partner1Name', 'partner1Nickname', 'partner1Photo', 'updatedAt'])
+          )
+          // Action 3: Partner 2 updates their own display profile
+          || (
+            existing().partner2Uid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partner2Name', 'partner2Nickname', 'partner2Photo', 'updatedAt'])
+          )
+          // Action 4: Either member sends a virtual hug
+          || (
+            request.auth.uid in existing().memberUids
+            && incoming().lastHugByUid == request.auth.uid
+            && incoming().lastHugCount == existing().lastHugCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastHugByUid', 'lastHugByName', 'lastHugCount', 'updatedAt'])
+          )
+          // Action 5: Invited Partner 2 joins atomically with accepted invite
+          || (
+            existing().memberUids.size() == 1
+            && existing().partner2Uid == ''
+            && !(request.auth.uid in existing().memberUids)
+            && incoming().memberUids.size() == 2
+            && existing().ownerUid in incoming().memberUids
+            && request.auth.uid in incoming().memberUids
+            && incoming().partner2Uid == request.auth.uid
+            && incoming().acceptedInviteId != ''
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'partner2Uid', 'partner2Name', 'partner2Nickname', 'partner2Photo', 'acceptedInviteId', 'updatedAt'])
+            && exists(/databases/$(database)/documents/invites/$(incoming().acceptedInviteId))
+            && get(/databases/$(database)/documents/invites/$(incoming().acceptedInviteId)).data.status == 'pending'
+            && get(/databases/$(database)/documents/invites/$(incoming().acceptedInviteId)).data.roomId == roomId
+            && get(/databases/$(database)/documents/invites/$(incoming().acceptedInviteId)).data.inviteeEmail == userEmail()
+            && getAfter(/databases/$(database)/documents/invites/$(incoming().acceptedInviteId)).data.status == 'accepted'
+          )
+        );
+      allow delete: if false;
+
+      // --- Subcollection: notes ---
+      match /notes/{noteId} {
+        allow get: if isValidId(roomId) && isValidId(noteId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(noteId)
+          && isValidNote(incoming(), roomId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isRoomMember(roomId);
+        allow update: if isVerified()
+          && isValidId(roomId) && isValidId(noteId)
+          && isValidNote(incoming(), roomId)
+          && isRoomMember(roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'color', 'isPinned', 'isFavorite', 'updatedByUid', 'updatedByName', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(noteId) && isRoomMember(roomId);
+      }
+
+      // --- Subcollection: letters ---
+      match /letters/{letterId} {
+        allow get: if isValidId(roomId) && isValidId(letterId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(letterId)
+          && isValidLetter(incoming(), roomId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isRoomMember(roomId);
+        allow update: if isVerified()
+          && isValidId(roomId) && isValidId(letterId)
+          && isValidLetter(incoming(), roomId)
+          && isRoomMember(roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              existing().createdByUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'openCondition', 'unlockAt', 'isOpened', 'isFavorite', 'reactions', 'updatedByName', 'updatedAt'])
+            )
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['isOpened', 'isFavorite', 'reactions', 'updatedByName', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(letterId) && isRoomMember(roomId);
+      }
+
+      // --- Subcollection: reminders ---
+      match /reminders/{reminderId} {
+        allow get: if isValidId(roomId) && isValidId(reminderId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(reminderId)
+          && isValidReminder(incoming(), roomId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isRoomMember(roomId);
+        allow update: if isVerified()
+          && isValidId(roomId) && isValidId(reminderId)
+          && isValidReminder(incoming(), roomId)
+          && isRoomMember(roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'dueDate', 'dueTime', 'assignedTo', 'priority', 'recurrence', 'completed', 'completedByUid', 'completedByName', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(reminderId) && isRoomMember(roomId);
+      }
+
+      // --- Subcollection: reasons ---
+      match /reasons/{reasonId} {
+        allow get: if isValidId(roomId) && isValidId(reasonId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(reasonId)
+          && isValidReason(incoming(), roomId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isRoomMember(roomId);
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(reasonId) && isRoomMember(roomId);
+      }
+
+      // --- Subcollection: bucketList ---
+      match /bucketList/{itemId} {
+        allow get: if isValidId(roomId) && isValidId(itemId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(itemId)
+          && isValidBucketItem(incoming(), roomId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isRoomMember(roomId);
+        allow update: if isVerified()
+          && isValidId(roomId) && isValidId(itemId)
+          && isValidBucketItem(incoming(), roomId)
+          && isRoomMember(roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'completed', 'completedByName', 'targetSeason', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(itemId) && isRoomMember(roomId);
+      }
+
+      // --- Subcollection: memories ---
+      match /memories/{memoryId} {
+        allow get: if isValidId(roomId) && isValidId(memoryId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(memoryId)
+          && isValidMemory(incoming(), roomId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isRoomMember(roomId);
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(memoryId) && isRoomMember(roomId);
+      }
+
+      // --- Subcollection: dailyAnswers ---
+      match /dailyAnswers/{answerId} {
+        allow get: if isValidId(roomId) && isValidId(answerId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(answerId)
+          && isValidDailyAnswer(incoming(), roomId)
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isRoomMember(roomId);
+        allow update: if isVerified()
+          && isValidId(roomId) && isValidId(answerId)
+          && isValidDailyAnswer(incoming(), roomId)
+          && isRoomMember(roomId)
+          && existing().authorUid == request.auth.uid
+          && incoming().roomId == existing().roomId
+          && incoming().dateKey == existing().dateKey
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['answer', 'authorName', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(answerId) && isRoomMember(roomId) && existing().authorUid == request.auth.uid;
+      }
+
+      // --- Subcollection: notifications ---
+      match /notifications/{notifId} {
+        allow get: if isValidId(roomId) && isValidId(notifId) && isRoomMember(roomId);
+        allow list: if isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(notifId)
+          && isValidNotification(incoming(), roomId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isRoomMember(roomId);
+        allow update: if isVerified()
+          && isValidId(roomId) && isValidId(notifId)
+          && isValidNotification(incoming(), roomId)
+          && isRoomMember(roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().type == existing().type
+          && incoming().title == existing().title
+          && incoming().body == existing().body
+          && incoming().actorUid == existing().actorUid
+          && incoming().actorName == existing().actorName
+          && incoming().targetTab == existing().targetTab
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids']);
+        allow delete: if isVerified() && isValidId(roomId) && isValidId(notifId) && isRoomMember(roomId);
+      }
+    }
+
+    // --- /invites/{inviteId} (Strict PII & Email-Verified Invitations) ---
+    match /invites/{inviteId} {
+      allow get: if isVerified() && isValidId(inviteId) && (
+        existing().inviterUid == request.auth.uid || existing().inviteeEmail == userEmail()
+      );
+      allow list: if isVerified() && (
+        existing().inviterUid == request.auth.uid || existing().inviteeEmail == userEmail()
+      );
+      allow create: if isVerified()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().inviterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().inviteeEmail != userEmail()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isRoomOwner(incoming().roomId)
+        && get(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.memberUids.size() < 2;
+      allow update: if isVerified()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && existing().status == 'pending'
+        && incoming().roomId == existing().roomId
+        && incoming().roomTitle == existing().roomTitle
+        && incoming().inviterUid == existing().inviterUid
+        && incoming().inviterName == existing().inviterName
+        && incoming().inviteeEmail == existing().inviteeEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          // Action 1: Inviter revokes pending invite
+          (existing().inviterUid == request.auth.uid && incoming().status == 'revoked')
+          // Action 2: Invitee declines pending invite
+          || (existing().inviteeEmail == userEmail() && incoming().status == 'declined')
+          // Action 3: Invitee accepts pending invite atomically with room join
+          || (
+            existing().inviteeEmail == userEmail()
+            && incoming().status == 'accepted'
+            && existsAfter(/databases/$(database)/documents/rooms/$(existing().roomId))
+            && request.auth.uid in getAfter(/databases/$(database)/documents/rooms/$(existing().roomId)).data.memberUids
+            && getAfter(/databases/$(database)/documents/rooms/$(existing().roomId)).data.acceptedInviteId == inviteId
+          )
+        );
+      allow delete: if isVerified() && isValidId(inviteId) && existing().inviterUid == request.auth.uid;
+    }
+  }
+}
