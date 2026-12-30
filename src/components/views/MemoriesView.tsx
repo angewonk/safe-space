@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Camera, Plus, Trash2, Upload, Link as LinkIcon, Pencil } from 'lucide-react';
 import { ModalSheet } from '../ModalSheet';
 import {
@@ -52,6 +52,7 @@ export function MemoriesView({
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const fileInputId = useId();
 
   const openNew = () => {
     setEditingMemory(null);
@@ -266,16 +267,16 @@ export function MemoriesView({
           {mode === 'upload' && (
             <div>
               <input
+                id={fileInputId}
                 ref={fileRef}
                 type="file"
                 accept="image/*"
                 onChange={handleFileChange}
-                className="hidden"
+                className="sr-only"
               />
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="w-full rounded-2xl border-2 border-dashed border-[#DFD2C8] dark:border-[#493B43] bg-[#FAF7F4] dark:bg-[#191418] p-6 flex flex-col items-center justify-center gap-2 text-center hover:border-[#B5546A] transition-colors"
+              <label
+                htmlFor={fileInputId}
+                className="w-full cursor-pointer rounded-2xl border-2 border-dashed border-[#DFD2C8] dark:border-[#493B43] bg-[#FAF7F4] dark:bg-[#191418] p-6 flex flex-col items-center justify-center gap-2 text-center hover:border-[#B5546A] active:scale-[0.99] transition-all"
               >
                 <Upload className="h-5 w-5 text-[#B5546A] dark:text-[#E38A9E]" />
                 <span className="text-sm font-medium text-[#2B2124] dark:text-[#F4EBE6]">
@@ -284,7 +285,7 @@ export function MemoriesView({
                 <span className="text-xs text-[#7D6C71] dark:text-[#A99A9F]">
                   JPG, PNG, or WebP
                 </span>
-              </button>
+              </label>
               {uploadError && (
                 <p className="text-xs text-[#A33648] dark:text-[#F3A5B2] mt-2">{uploadError}</p>
               )}

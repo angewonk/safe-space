@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ModalSheetProps {
@@ -32,11 +33,11 @@ export function ModalSheet({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6 bg-black/45 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-6 bg-black/45 backdrop-blur-xs overscroll-contain"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -45,7 +46,7 @@ export function ModalSheet({
       aria-label={title}
     >
       <div
-        className={`animate-sheet-up w-full ${maxWidthClass} max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#FFFDFB] dark:bg-[#211B1F] border border-[#E9DFD7] dark:border-[#3A2F36] shadow-2xl overflow-hidden pb-safe sm:pb-0`}
+        className={`animate-sheet-up w-full ${maxWidthClass} max-h-[85dvh] sm:max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#FFFDFB] dark:bg-[#211B1F] border border-[#E9DFD7] dark:border-[#3A2F36] shadow-2xl overflow-hidden pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-0`}
       >
         <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-[#D9CEC5] dark:bg-[#493C44]" />
@@ -68,8 +69,9 @@ export function ModalSheet({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 sm:px-6 py-5 flex-1">{children}</div>
+        <div className="overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 flex-1">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

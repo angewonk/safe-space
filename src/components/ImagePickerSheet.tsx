@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Upload, Link as LinkIcon, RotateCcw } from 'lucide-react';
 import { ModalSheet } from './ModalSheet';
 import { MEMORY_PRESETS, compressImageToDataUrl } from '../lib/media';
@@ -40,6 +40,7 @@ export function ImagePickerSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const fileInputId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -150,16 +151,16 @@ export function ImagePickerSheet({
         {mode === 'upload' && (
           <div>
             <input
+              id={fileInputId}
               ref={fileRef}
               type="file"
               accept="image/*"
               onChange={handleFileChange}
-              className="hidden"
+              className="sr-only"
             />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="w-full rounded-2xl border-2 border-dashed border-[#DFD2C8] dark:border-[#493B43] bg-[#FAF7F4] dark:bg-[#191418] p-6 flex flex-col items-center justify-center gap-2 text-center hover:border-[#B5546A] transition-colors"
+            <label
+              htmlFor={fileInputId}
+              className="w-full cursor-pointer rounded-2xl border-2 border-dashed border-[#DFD2C8] dark:border-[#493B43] bg-[#FAF7F4] dark:bg-[#191418] p-6 flex flex-col items-center justify-center gap-2 text-center hover:border-[#B5546A] active:scale-[0.99] transition-all"
             >
               <Upload className="h-5 w-5 text-[#B5546A] dark:text-[#E38A9E]" />
               <span className="text-sm font-medium text-[#2B2124] dark:text-[#F4EBE6]">
@@ -168,7 +169,7 @@ export function ImagePickerSheet({
               <span className="text-xs text-[#7D6C71] dark:text-[#A99A9F]">
                 Automatically resized for fast sync
               </span>
-            </button>
+            </label>
             {(imageUrl || currentSrc) && (
               <div
                 className={`mt-3 rounded-2xl overflow-hidden bg-[#EDE4DC] dark:bg-[#2C2429] ${aspectClass} max-h-56 mx-auto`}

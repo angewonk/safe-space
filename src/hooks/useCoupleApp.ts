@@ -148,6 +148,7 @@ export function useCoupleApp(
         setMemories([]);
         setDailyAnswers([]);
         setNotifications([]);
+        setCustomizations([]);
         seenHugCountRef.current = null;
         seenNotifIdsRef.current = null;
         profileBootstrappedRef.current = null;

@@ -107,11 +107,11 @@
 }
 
 .animate-sheet-up {
-  animation: sheetSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: sheetSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-fade-soft {
-  animation: fadeInSoft 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeInSoft 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-hug-burst {
